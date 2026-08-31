@@ -382,6 +382,7 @@ export interface ContextMenuActionsVisibility {
 		readonly reset: boolean;
 		readonly undo: boolean;
 		readonly editMessage: boolean;
+		readonly combineCommits: boolean;
 		readonly copyHash: boolean;
 		readonly copySubject: boolean;
 	};
@@ -1181,6 +1182,16 @@ export interface ResponseEditCommitMessage extends ResponseWithErrorInfo {
 	readonly command: 'editCommitMessage';
 }
 
+export interface RequestCombineCommits extends RepoRequest {
+	readonly command: 'combineCommits';
+	readonly commitHash: string;
+	readonly compareWithHash: string;
+	readonly message: string;
+}
+export interface ResponseCombineCommits extends ResponseWithErrorInfo {
+	readonly command: 'combineCommits';
+}
+
 export interface RequestSetGlobalViewState extends BaseMessage {
 	readonly command: 'setGlobalViewState';
 	readonly state: GitGraphViewGlobalState;
@@ -1291,6 +1302,7 @@ export type RequestMessage =
 	| RequestCheckoutCommit
 	| RequestCherrypickCommit
 	| RequestCleanUntrackedFiles
+	| RequestCombineCommits
 	| RequestCommitDetails
 	| RequestCompareCommits
 	| RequestCopyFilePath
@@ -1357,6 +1369,7 @@ export type ResponseMessage =
 	| ResponseCheckoutCommit
 	| ResponseCherrypickCommit
 	| ResponseCleanUntrackedFiles
+	| ResponseCombineCommits
 	| ResponseCompareCommits
 	| ResponseCommitDetails
 	| ResponseCopyFilePath

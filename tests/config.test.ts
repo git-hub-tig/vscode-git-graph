@@ -289,6 +289,7 @@ describe('Config', () => {
 					reset: true,
 					undo: true,
 					editMessage: true,
+					combineCommits: true,
 					copyHash: true,
 					copySubject: true
 				},
@@ -373,6 +374,7 @@ describe('Config', () => {
 					reset: true,
 					undo: true,
 					editMessage: true,
+					combineCommits: true,
 					copyHash: true,
 					copySubject: true
 				},
@@ -475,6 +477,7 @@ describe('Config', () => {
 					reset: true,
 					undo: true,
 					editMessage: true,
+					combineCommits: true,
 					copyHash: true,
 					copySubject: true
 				},

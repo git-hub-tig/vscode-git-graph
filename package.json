@@ -253,6 +253,18 @@
 									"type": "boolean",
 									"title": "Reset current branch to this Commit..."
 								},
+								"undo": {
+									"type": "boolean",
+									"title": "Reset Last Commit (Soft)..."
+								},
+								"editMessage": {
+									"type": "boolean",
+									"title": "Edit Message..."
+								},
+								"combineCommits": {
+									"type": "boolean",
+									"title": "Combine Commits..."
+								},
 								"copyHash": {
 									"type": "boolean",
 									"title": "Copy Commit Hash to Clipboard"

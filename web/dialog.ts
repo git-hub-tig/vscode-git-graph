@@ -223,7 +223,8 @@ class Dialog {
 				} else if (input.type === DialogInputType.Checkbox) {
 					inputHtml = '<td class="inputCol"' + (infoColRequired ? ' colspan="2"' : '') + '><span class="dialogFormCheckbox"><label><input id="dialogInput' + id + '" type="checkbox"' + (input.value ? ' checked' : '') + ' tabindex="' + (id + 1) + '"/><span class="customCheckbox"></span>' + (multiElement && !multiCheckbox ? '' : input.name) + '</label>' + infoHtml + '</span></td>';
 				} else if (input.type === DialogInputType.Textarea) {
-					inputHtml = '<td class="inputCol"><textarea id="dialogInput' + id + '"' + (input.placeholder !== null ? ' placeholder="' + escapeHtml(input.placeholder) + '"' : '') + ' tabindex="' + (id + 1) + '" rows="' + (input.lines || 4) + '" style="resize:vertical;width:100%;font-family:inherit;padding:4px;box-sizing:border-box;margin-top:2px;">' + escapeHtml(input.default) + '</textarea></td>' + (infoColRequired ? '<td>' + infoHtml + '</td>' : '');
+					// Textarea inputs make the dialog "large" (see below), so their rows are doubled to match.
+					inputHtml = '<td class="inputCol"><textarea id="dialogInput' + id + '"' + (input.placeholder !== null ? ' placeholder="' + escapeHtml(input.placeholder) + '"' : '') + ' tabindex="' + (id + 1) + '" rows="' + (input.lines || 4) * 2 + '" style="resize:vertical;margin-top:2px;">' + escapeHtml(input.default) + '</textarea></td>' + (infoColRequired ? '<td>' + infoHtml + '</td>' : '');
 				} else {
 					inputHtml = '<td class="inputCol"><input id="dialogInput' + id + '" type="text" value="' + escapeHtml(input.default) + '"' + (input.type === DialogInputType.Text && input.placeholder !== null ? ' placeholder="' + escapeHtml(input.placeholder) + '"' : '') + ' tabindex="' + (id + 1) + '"/></td>' + (infoColRequired ? '<td>' + infoHtml + '</td>' : '');
 				}
@@ -267,7 +268,7 @@ class Dialog {
 			const values = getFormValues();
 			this.close();
 			secondaryActioned(values);
-		} : null, target);
+		} : null, target, inputs.some((input) => input.type === DialogInputType.Textarea));
 
 		// Create custom select inputs
 		inputs.forEach((input, index) => {
@@ -343,7 +344,7 @@ class Dialog {
 	 * @param secondaryActioned A callback to be invoked when the secondary action is selected by the user.
 	 * @param target The target that the dialog was triggered on.
 	 */
-	private show(type: DialogType, html: string, actionName: string | null, secondaryActionName: string, actioned: (() => void) | null, secondaryActioned: (() => void) | null, target: DialogTarget | null) {
+	private show(type: DialogType, html: string, actionName: string | null, secondaryActionName: string, actioned: (() => void) | null, secondaryActioned: (() => void) | null, target: DialogTarget | null, large: boolean = false) {
 		closeDialogAndContextMenu();
 
 		this.type = type;
@@ -352,7 +353,7 @@ class Dialog {
 
 		const dialog = document.createElement('div'), dialogContent = document.createElement('div');
 		dialog.className = 'dialog';
-		dialogContent.className = 'dialogContent';
+		dialogContent.className = 'dialogContent' + (large ? ' large' : '');
 		dialogContent.innerHTML = html + '<br>' + (actionName !== null ? '<div id="dialogAction" class="roundedBtn">' + actionName + '</div>' : '') + '<div id="dialogSecondaryAction" class="roundedBtn">' + secondaryActionName + '</div>';
 		dialog.appendChild(dialogContent);
 		this.elem = dialog;

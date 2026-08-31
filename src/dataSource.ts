@@ -1256,11 +1256,98 @@ export class DataSource extends Disposable {
 				}
 				return this.runGitCommand(args, repo);
 			} else {
-				return 'Editing commit messages for non-HEAD commits is not yet supported.';
+				const notAncestorErr = await this.runGitCommand(['merge-base', '--is-ancestor', commitHash, 'HEAD'], repo);
+				if (notAncestorErr !== null) {
+					return 'The selected commit is not an ancestor of HEAD, so its message cannot be edited.';
+				}
+				return this.runRewordOrCombineRebase(repo, commitHash, 'reword', 0, message);
 			}
 		} catch (error) {
 			return error as ErrorInfo;
 		}
+	}
+
+	/**
+	 * Combine (squash) a range of consecutive commits on the current branch into one commit,
+	 * using an interactive rebase. The range is the set of commits between `commitHash` and
+	 * `compareWithHash` (inclusive of both).
+	 * @param repo The path of the repository.
+	 * @param commitHash The hash of one end of the range of commits to combine.
+	 * @param compareWithHash The hash of the other end of the range of commits to combine.
+	 * @param message The commit message to use for the combined commit.
+	 * @returns The ErrorInfo from the executed command.
+	 */
+	public async combineCommits(repo: string, commitHash: string, compareWithHash: string, message: string): Promise<ErrorInfo> {
+		if (commitHash === compareWithHash) {
+			return 'Please select two different commits to combine.';
+		}
+
+		for (const hash of [commitHash, compareWithHash]) {
+			const notAncestorErr = await this.runGitCommand(['merge-base', '--is-ancestor', hash, 'HEAD'], repo);
+			if (notAncestorErr !== null) {
+				return 'The selected commits must be ancestors of HEAD to be combined.';
+			}
+		}
+
+		let numCommits1, numCommits2;
+		try {
+			[numCommits1, numCommits2] = await Promise.all([
+				this.spawnGit(['rev-list', '--count', commitHash + '^..HEAD'], repo, (stdout) => parseInt(stdout.trim(), 10)),
+				this.spawnGit(['rev-list', '--count', compareWithHash + '^..HEAD'], repo, (stdout) => parseInt(stdout.trim(), 10))
+			]);
+		} catch (error) {
+			return error as ErrorInfo;
+		}
+
+		const oldestCommit = numCommits1 > numCommits2 ? commitHash : compareWithHash;
+		const squashCount = Math.abs(numCommits1 - numCommits2);
+
+		return this.runRewordOrCombineRebase(repo, oldestCommit, 'combine', squashCount, message);
+	}
+
+	/**
+	 * Run an interactive rebase (starting from, and including, `oldestCommit`) that either
+	 * rewords `oldestCommit`, or combines it with the `squashCount` commits that follow it, into
+	 * a single commit with the given message. Used by `editCommitMessage()` (for non-HEAD
+	 * commits) and `combineCommits()`.
+	 * @param repo The path of the repository.
+	 * @param oldestCommit The oldest commit in the range of commits being rewritten.
+	 * @param action Whether to reword `oldestCommit`, or combine it with the commits after it.
+	 * @param squashCount The number of commits after `oldestCommit` to combine into it (`0` when rewording).
+	 * @param message The commit message to apply to the resulting commit.
+	 * @returns The ErrorInfo from the executed command.
+	 */
+	private runRewordOrCombineRebase(repo: string, oldestCommit: string, action: 'reword' | 'combine', squashCount: number, message: string): Promise<ErrorInfo> {
+		return new Promise<ErrorInfo>((resolve) => {
+			if (this.gitExecutable === null) {
+				resolve(UNABLE_TO_FIND_GIT_MSG);
+				return;
+			}
+
+			const sequenceEditor = path.join(__dirname, 'rebaseSequenceEditor.js');
+			const messageEditor = path.join(__dirname, 'rebaseMessageEditor.js');
+			const args = ['rebase', '-i', oldestCommit + '^'];
+			if (getConfig().signCommits) {
+				args.push('-S');
+			}
+
+			// GIT_SEQUENCE_EDITOR / GIT_EDITOR are set here (rather than via `-c sequence.editor=` /
+			// `-c core.editor=`) because both environment variables take precedence over their
+			// equivalent config values - if the user already has either set (e.g. to `vim`, or
+			// `code --wait`), a `-c` override would be silently ignored in favour of their editor.
+			const env = Object.assign({}, process.env, this.askpassEnv, {
+				GIT_SEQUENCE_EDITOR: 'node "' + sequenceEditor + '"',
+				GIT_EDITOR: 'node "' + messageEditor + '"',
+				GIT_GRAPH_REBASE_ACTION: action,
+				GIT_GRAPH_REBASE_SQUASH_COUNT: String(squashCount),
+				GIT_GRAPH_REBASE_MESSAGE: message
+			});
+
+			resolveSpawnOutput(cp.spawn(this.gitExecutable.path, args, { cwd: repo, env })).then((values) => {
+				const status = values[0], stdout = values[1], stderr = values[2];
+				resolve(status.code !== 0 ? getErrorMessage(status.error, stdout, stderr) : null);
+			});
+		});
 	}
 
 
