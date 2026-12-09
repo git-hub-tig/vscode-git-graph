@@ -1399,6 +1399,10 @@ class GitGraphView {
 				visible: visibility.editMessage,
 				onClick: () => this.editCommitMessageAction(target)
 			}, {
+				title: 'Combine Commits' + ELLIPSIS,
+				visible: visibility.combineCommits && this.expandedCommit !== null && this.expandedCommit.compareWithHash === null && this.expandedCommit.commitHash !== hash,
+				onClick: () => this.combineCommitsAction(target, this.expandedCommit !== null ? this.expandedCommit.commitHash : '')
+			}, {
 
 				title: 'Drop' + ELLIPSIS,
 				visible: visibility.drop && this.graph.dropCommitPossible(this.commitLookup[hash]),
@@ -3094,6 +3098,26 @@ class GitGraphView {
 		}
 	}
 
+	/**
+	 * Get the hashes of the commits from `newest` to `oldest` (inclusive of both), by walking
+	 * first parents. Returns `null` if `oldest` isn't found within `this.commits.length` steps
+	 * (e.g. if the two commits aren't on the same line of first-parent history).
+	 */
+	private getFirstParentCommitRange(newest: string, oldest: string): string[] | null {
+		const range: string[] = [];
+		let cur = newest;
+		for (let i = 0; i < this.commits.length; i++) {
+			if (typeof this.commitLookup[cur] !== 'number') return null;
+			range.push(cur);
+			if (cur === oldest) return range;
+
+			const parents: ReadonlyArray<string> = this.commits[this.commitLookup[cur]].parents;
+			if (parents.length === 0) return null;
+			cur = parents[0];
+		}
+		return null;
+	}
+
 	private editCommitMessageAction(target: DialogTarget & CommitTarget) {
 		const hash = target.hash;
 		const commit = this.commits[this.commitLookup[hash]];
@@ -3122,6 +3146,49 @@ class GitGraphView {
 					commitHash: hash,
 					message: newMessage
 				}, 'Editing Commit Message');
+			},
+			target
+		);
+	}
+
+	private combineCommitsAction(target: DialogTarget & CommitTarget, compareWithHash: string) {
+		const hash = target.hash;
+		if (compareWithHash === '' || compareWithHash === hash) return;
+
+		const { from, to } = this.getCommitOrder(hash, compareWithHash);
+		const commitsInRange = this.getFirstParentCommitRange(to, from);
+		if (commitsInRange === null) {
+			dialog.showError('Unable to determine the commits between the selected commits.', null, null, null);
+			return;
+		}
+
+		const combinedMessage = commitsInRange
+			.slice().reverse() // Oldest first, matching the order the commits were made in
+			.map((h) => this.commits[this.commitLookup[h]].message)
+			.join('\n\n');
+
+		dialog.showForm(
+			`Combining ${commitsInRange.length} commits from <b><i>${abbrevCommit(from)}</i></b> to <b><i>${abbrevCommit(to)}</i></b>:`,
+			[{
+				type: DialogInputType.Textarea, lines: 8,
+				name: 'Commit Message',
+				default: combinedMessage,
+				placeholder: 'Enter the commit message for the combined commit'
+			}],
+			'Combine Commits',
+			(values) => {
+				const message = <string>values[0];
+				if (message.trim() === '') {
+					dialog.showError('Commit message cannot be empty.', null, null, null);
+					return;
+				}
+				runAction({
+					command: 'combineCommits',
+					repo: this.currentRepo,
+					commitHash: hash,
+					compareWithHash: compareWithHash,
+					message: message
+				}, 'Combining Commits');
 			},
 			target
 		);
@@ -3532,6 +3599,9 @@ window.addEventListener('load', () => {
 				break;
 			case 'cleanUntrackedFiles':
 				refreshOrDisplayError(msg.error, 'Unable to Clean Untracked Files');
+				break;
+			case 'combineCommits':
+				refreshOrDisplayError(msg.error, 'Unable to Combine Commits');
 				break;
 			case 'commitDetails':
 				if (msg.commitDetails !== null) {

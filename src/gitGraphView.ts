@@ -248,6 +248,12 @@ export class GitGraphView extends Disposable {
 					error: await this.dataSource.cleanUntrackedFiles(msg.repo, msg.directories)
 				});
 				break;
+			case 'combineCommits':
+				this.sendMessage({
+					command: 'combineCommits',
+					error: await this.dataSource.combineCommits(msg.repo, msg.commitHash, msg.compareWithHash, msg.message)
+				});
+				break;
 			case 'commitDetails':
 				let data = await Promise.all<GitCommitDetailsData, string | null>([
 					msg.commitHash === UNCOMMITTED
